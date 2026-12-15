@@ -1,0 +1,15 @@
+.git
+.next
+data
+tmp
+test-results
+node_modules
+.env*
+*.zip
+*.tsbuildinfo
+*.log
+docs
+dist
+.wrangler
+outputs
+tests

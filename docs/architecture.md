@@ -1,35 +1,43 @@
 # Architecture and API
 
-## Application
+## Following a request
 
-The Next.js application uses React, TypeScript, Tailwind, PostCSS and Lucide. It includes locally served Plus Jakarta Sans, Leaflet, QR generation, Zod, PostgreSQL drivers and Playwright. There is no second API process.
+The browser loads `GET /api/campus` when you open EduTrack. This gives [Campus.tsx](../components/Campus.tsx) the directory and any data the current account can see. Search works against that snapshot. [Leaflet](../components/MapView.tsx) draws the map and [routing.ts](../lib/routing.ts) calculates walking distances in the browser. Optional device coordinates stay on the device.
 
-| Path | Responsibility |
+On [the live app](https://edutrack-bennett.onrender.com/), requests follow this path.
+
+```text
+Browser
+   │  /api/*
+   ▼
+Next.js on Render
+   │  authenticated HTTPS request
+   ▼
+EduTrack Worker on Sites ──► Cloudflare D1
+```
+
+The Next.js [route handler](../app/api/%5B...path%5D/route.ts) checks the request origin and parses the body. [server/hosted.ts](../server/hosted.ts) handles email sign-in and sends requests to a fixed Worker endpoint. The [Worker](../hosting/worker.mjs) checks the server credential, resolves the profile and enforces permissions. [Validation rules](../server/validation.ts) are shared across database implementations.
+
+## Accounts in the live database
+
+| D1 table | What it stores |
 | --- | --- |
-| app/layout.tsx, app/page.tsx, app/globals.css | App shell, metadata, typography and responsive styling |
-| components/Campus.tsx, Home.tsx, Common.tsx | Hash navigation, search, dialogs, QR links and shared controls |
-| components/MapView.tsx, Personal.tsx, Admin.tsx | Interactive map, account and schedule views, administration |
-| lib/models.ts, client.ts | Shared data types, search and HTTP client |
-| lib/plan.ts, routing.ts | Registered map geometry, path graph and shortest-path estimates |
-| app/api/[...path]/route.ts | Same-origin Next.js route handler, responses and authentication flows |
-| server/security.ts, admin.ts | Passwords, sessions, throttling, validation, authorization and mutations |
-| server/database.ts, db/, scripts/migrate.ts | Local PGlite or hosted PostgreSQL, migrations and source data |
-| public/ | Icons, illustrations, manifest, service worker, offline page |
-| tests/ | Isolated API and browser tests against a built server |
-| hosting/client.jsx, hosting/build.mjs | Sites entry point and esbuild bundler for the shared React interface |
-| hosting/worker.mjs, drizzle/ | Hosted Worker, Sites identity and persistent D1 schema |
-| server/hosted.ts, hosting/email.mjs | Render session cookies, password verification and authenticated requests to the Worker |
-| server/validation.ts | Input schemas and paging shared by both backends |
+| `users` | Profile, sign-in identity, department, role and active status |
+| `email_credentials` | Email address and a salted scrypt password hash for each email account |
+| `email_sessions` | Session digest, user ID and expiry |
+| `email_attempts` | Counters and expiry times for rate limiting |
+| `saved` and `timetable` | Each account’s bookmarks and classes |
+| `activity` | Administrative changes and the account responsible |
 
-## Hosted runtime
+Next.js verifies passwords and issues the session cookie. The [email handler](../hosting/email.mjs) stores only the session digest. [Admin → Users](https://edutrack-bennett.onrender.com/#admin/users) lists profile details and roles. Credentials and session data stay out of the response.
 
-The public Next.js deployment on Render verifies passwords with scrypt and issues HTTP-only session cookies. The server calls a fixed Worker endpoint with a server credential. The Worker stores salted password hashes, session digests and login attempt counters in D1. Public requests cannot select internal account operations. The original Sites interface keeps platform sign-in and uses a distinct identity for each verified platform ID.
+The Sites interface uses the platform identity. A person who signs in there and registers by email on Render has two profiles, even with the same email. The two profiles share the campus directory, parking data and published notices. Roles, schedules and saved places belong to each profile separately.
 
-Both interfaces share the same campus records. The Worker checks the role and active flag on requests and scopes bookmarks and classes to the signed-in profile. D1 batches group related writes. Schema migrations are in [drizzle](../drizzle/). The initial directory load uses a version marker to avoid overwriting edits on later deployments.
+The [D1 migrations](../drizzle/) define the hosted schema. The Worker groups related writes in batches and marks the first directory import so a redeployment preserves campus edits.
 
-The API below describes Next.js. Sites serves the same campus, profile, bookmark, setup and administrative operations. Registration, password login, logout and cookie session handling belong to the Next.js runtime. Sites keeps its own users and records separate from PostgreSQL.
+## Local and managed PostgreSQL
 
-## PostgreSQL database
+With the Worker settings unset, Next.js uses [server/database.ts](../server/database.ts) directly. Local development uses PGlite. Set `DATABASE_URL` for a separate managed PostgreSQL installation. The [deployment guide](deployment.md) covers both configurations.
 
 A transaction applies migrations once. Hosted migrations take a PostgreSQL advisory lock. The migration log records versions 001 (base schema and directory), 002 (library locations) and 003 (venues). Keep published versions immutable and append a version for future changes. Use `npm run db:migrate` with the same environment as the web server. Database writes use parameterized values. Administrative changes and their activity events share a transaction.
 
@@ -50,7 +58,7 @@ A referenced room or building cannot be deleted until dependencies are addressed
 
 ## REST reference
 
-Prefix every path with `/api/`. Mutation requests use JSON and must include the matching Origin. Cookie sessions are HTTP-only, SameSite=Lax, expire after seven days and use the Secure host prefix over HTTPS. Cookies are rotated on login. Access is evaluated from the database. API responses are private and no-store. Sensitive endpoints limit attempts by account and by trusted client IP or global fallback. The JSON body limit is 16 KiB.
+Prefix every path with `/api/`. Mutation requests use JSON and must include the matching Origin. Cookie sessions are HTTP-only, SameSite=Lax, expire after seven days and use the `__Host-` prefix and Secure flag over HTTPS. Cookies are rotated on login. Access is evaluated from the database. API responses are private and no-store. Email sign-in limits attempts by account and globally on D1. The PostgreSQL implementation can also limit attempts by trusted client IP. The JSON body limit is 16 KiB.
 
 | Method and path | Access | Input and result |
 | --- | --- | --- |
@@ -73,4 +81,4 @@ Place fields are kind, code, name, category, description, building_id, floor, fl
 
 Success returns JSON and HTTP 200 or 201. Errors return a JSON error string. Codes include 400 for validation, 401 for sign-in, 403 for permissions or origin, 404 for unrecognized records, 409 for duplicates or references, 413 for payload size, 415 for content type, 429 for throttling and 503 for server failures.
 
-The browser loads a single directory snapshot for instant campus-wide search. Administrative collections are paged on the API and currently joined in the browser for selectors. For larger institutions switch selectors to paged search. Route calculations and optional browser GPS stay on the device. The service worker caches only the public offline page and logo.
+The admin interface combines paged API responses to populate its selectors. The [service worker](../public/sw.js) caches the offline page and logo. Private API responses stay out of the cache.

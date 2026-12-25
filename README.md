@@ -7,13 +7,13 @@
   <strong>Bennett University · Greater Noida</strong>
 </p>
 <p align="center">
-  <strong><a href="https://edutrack-bennett.pablochocoba-9373.chatgpt.site/">Open EduTrack</a></strong> &nbsp; · &nbsp;
+  <strong><a href="https://edutrack-bennett.onrender.com/">Open EduTrack</a></strong> &nbsp; · &nbsp;
   <a href="#run-locally">Quick start</a> &nbsp; · &nbsp;
   <a href="docs/architecture.md">API guide</a> &nbsp; · &nbsp;
   <a href="docs/campus.md">Campus sources</a>
 </p>
 
-[![EduTrack on desktop with campus search, map, room finder, parking and timetable](docs/images/campus.jpg)](https://edutrack-bennett.pablochocoba-9373.chatgpt.site/)
+[![EduTrack on desktop with campus search, map, room finder, parking and timetable](docs/images/campus.jpg)](https://edutrack-bennett.onrender.com/)
 
 ## From a room code to a route
 
@@ -53,9 +53,9 @@ Open [localhost on port 3000](http://127.0.0.1:3000). On Windows, use `npm.cmd` 
 <details>
 <summary><strong>Activate the first administrator</strong></summary>
 
-1. Locally, choose **Sign in → Create account**. On the hosted site, use **Sign in** with ChatGPT. A new account starts as a student.
+1. On [EduTrack](https://edutrack-bennett.onrender.com/) or a local installation, choose **Sign in → Create account**. Enter your name, email and password. A new account starts as a student.
 2. Open **My profile → Set up administrator access**.
-3. Use the private code from `data/setup-code.txt` for local development. On Sites, use the separate code held by the site owner. Select **Activate administrator**.
+3. Use the private code from `data/setup-code.txt` for local development. Online, use the separate code held by the site owner. Select **Activate administrator**.
 4. Open **Admin**. Add or verify buildings before rooms, assign classes to registered users and enter parking counts only when known. Timetables use Indian Standard Time.
 
 Activation closes after the first administrator is created. Keep setup codes private. Verify university affiliation before assigning roles or private schedules.
@@ -68,8 +68,9 @@ The React and TypeScript interface uses Tailwind CSS and Leaflet. Locally, one N
 
 | Runtime | Sign-in | Storage |
 | --- | --- | --- |
-| Next.js | Email and password with a session cookie | Local PGlite or managed PostgreSQL |
-| ChatGPT Sites | ChatGPT account | Persistent D1 database |
+| [Render](https://edutrack-bennett.onrender.com/) | Email and password with a session cookie | Persistent D1 via the EduTrack Worker |
+| Local Next.js | Email and password with a session cookie | PGlite or managed PostgreSQL |
+| [Sites](https://edutrack-bennett.pablochocoba-9373.chatgpt.site/) | ChatGPT account | Same D1 database, separate user profiles |
 
 ## Where to make changes
 
@@ -86,7 +87,7 @@ For routine directory changes, use **Admin** in the running app. The seed files 
 
 ### Publish a change
 
-GitHub holds the source on [`main`](https://github.com/MohdTohid/EduTrack/tree/main). The public app runs on ChatGPT Sites with persistent D1 storage. **Publishing is a separate step** after a GitHub commit. [Follow the release guide](docs/deployment.md) to deploy the tested revision to the existing site.
+Render watches [`main`](https://github.com/MohdTohid/EduTrack/tree/main) for the public Next.js app. Changes to the storage Worker or D1 migrations need a separate Sites publish. See the [release guide](docs/deployment.md) for the order of operations and verification steps.
 
 ### Verify a change
 

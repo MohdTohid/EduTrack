@@ -1,6 +1,26 @@
 # Hosting EduTrack
 
-## Publish to ChatGPT Sites
+## Public Render app
+
+[EduTrack](https://edutrack-bennett.onrender.com/) runs on a Node.js 24 web service in Singapore. The browser uses the same origin for pages and API calls. Render connects to the existing Sites Worker over HTTPS for database operations. No records depend on the web service's local filesystem.
+
+| Setting | Value |
+| --- | --- |
+| Source | `MohdTohid/EduTrack` on `main` |
+| Build | `npm ci --include=dev && npm run build` |
+| Start | `APP_ORIGIN="${RENDER_EXTERNAL_URL%/}" npm start -- -H 0.0.0.0 -p "$PORT"` |
+| Health | [`/api/health`](https://edutrack-bennett.onrender.com/api/health) |
+| Storage | Set `CAMPUS_STORE_ORIGIN` to the Sites HTTPS origin and `CAMPUS_STORE_TOKEN` to a random server secret in Render. Store only its SHA-256 hex digest as the Sites secret `STORE_TOKEN_DIGEST`. |
+
+Keep the token out of Git, logs, screenshots and browser code. Both settings are required for the hosted database. A custom domain also needs the correct HTTPS `APP_ORIGIN`.
+
+For frontend changes, push the tested revision to GitHub and check that the Render deployment for that commit reaches **Live**. For schema or storage API changes, first publish a compatible Worker to the existing Sites project. Check that the directory, search and email sign-in work on Render after rollout. The [free web service](https://render.com/docs/free) can take about a minute to start after an idle period.
+
+### Accounts
+
+The Render app supports email registration and password sign-in. Sites visitors use ChatGPT sign-in. Even if the email matches, these are separate profiles with separate timetables, saved places and roles. An administrator should verify the correct profile before assigning access. The directory, parking, published notices and first-admin activation state are shared. Keep the Sites project running for storage.
+
+## Publish the storage Worker and Sites interface
 
 The [public site](https://edutrack-bennett.pablochocoba-9373.chatgpt.site/) uses a Worker and a persistent D1 database. A push to [GitHub](https://github.com/MohdTohid/EduTrack) updates the source. To make the change visible online, publish the tested revision to the **existing** site.
 

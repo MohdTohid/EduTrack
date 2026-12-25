@@ -1,6 +1,6 @@
 # EduTrack project status
 
-[Open the app](https://edutrack-bennett.pablochocoba-9373.chatgpt.site/) · [Release guide](docs/deployment.md) · [Campus data](docs/campus.md)
+[Open the app](https://edutrack-bennett.onrender.com/) · [Release guide](docs/deployment.md) · [Campus data](docs/campus.md)
 
 ## Implementation
 
@@ -11,7 +11,7 @@
 | Accounts | Student, faculty and administrator roles, personal bookmarks, profile editing, restricted timetables and first-admin activation. |
 | Campus | Search, map, walking estimates, QR sharing, notices, parking reports and an editable directory. |
 | Interface | Desktop and mobile layouts, web manifest, app icons and offline fallback. API responses stay outside the service worker cache. |
-| Publishing | Source lives on GitHub. Sites uses the same React components, a Worker API and its own persistent database. Each code release requires a Sites publish. |
+| Publishing | Render serves the public Next.js app from GitHub. The Sites Worker provides persistent storage for both interfaces. Publish Worker changes separately. |
 
 ## Checks
 

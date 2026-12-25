@@ -18,11 +18,14 @@ The Next.js application uses React, TypeScript, Tailwind, PostCSS and Lucide. It
 | tests/ | Isolated API and browser tests against a built server |
 | hosting/client.jsx, hosting/build.mjs | Sites entry point and esbuild bundler for the shared React interface |
 | hosting/worker.mjs, drizzle/ | Hosted Worker, Sites identity and persistent D1 schema |
+| server/hosted.ts, hosting/email.mjs | Render session cookies, password verification and authenticated requests to the Worker |
 | server/validation.ts | Input schemas and paging shared by both backends |
 
 ## Hosted runtime
 
-The public deployment uses ChatGPT Sites. The platform handles sign-in and sign-out with top-level navigation. The Worker associates each verified platform ID with a local student profile. It checks the role and active flag on requests and scopes bookmarks and classes to that profile. The Worker uses D1 batches for related writes and schema migrations in [drizzle](../drizzle/) for storage. The initial directory load uses a version marker to avoid overwriting edits on later deployments.
+The public Next.js deployment on Render verifies passwords with scrypt and issues HTTP-only session cookies. The server calls a fixed Worker endpoint with a server credential. The Worker stores salted password hashes, session digests and login attempt counters in D1. Public requests cannot select internal account operations. The original Sites interface keeps platform sign-in and uses a distinct identity for each verified platform ID.
+
+Both interfaces share the same campus records. The Worker checks the role and active flag on requests and scopes bookmarks and classes to the signed-in profile. D1 batches group related writes. Schema migrations are in [drizzle](../drizzle/). The initial directory load uses a version marker to avoid overwriting edits on later deployments.
 
 The API below describes Next.js. Sites serves the same campus, profile, bookmark, setup and administrative operations. Registration, password login, logout and cookie session handling belong to the Next.js runtime. Sites keeps its own users and records separate from PostgreSQL.
 

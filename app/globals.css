@@ -838,6 +838,63 @@ label textarea,
   text-align: center;
   font-size: 13px;
 }
+.accountForm {
+  gap: 16px;
+}
+.accountForm label {
+  margin-bottom: 6px;
+}
+.accountForm input {
+  font-size: 16px;
+}
+.accountForm small:empty {
+  margin: 0;
+}
+.accountForm input[aria-invalid='true'] {
+  border-color: #c43753;
+  background: #fff8fa;
+}
+.accountForm input[aria-invalid='true']:focus-visible {
+  outline-color: #f6c5d0;
+}
+.fieldError {
+  color: #b11638;
+  font-weight: 600;
+}
+.passwordInput {
+  position: relative;
+}
+.passwordInput input {
+  padding-right: 52px;
+}
+.passwordInput button {
+  display: grid;
+  position: absolute;
+  inset: 2px 2px 2px auto;
+  width: 44px;
+  border-radius: 10px;
+  place-items: center;
+  color: var(--muted);
+}
+.passwordInput button:hover {
+  color: var(--blue);
+}
+.domainCheck {
+  background: #eff5ff;
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: #243961;
+  font-size: 13px;
+  margin-top: 7px;
+}
+.domainCheck .row {
+  gap: 0 16px;
+}
+.domainCheck .link {
+  padding: 6px 0;
+  font-size: 13px;
+  color: #1548ca;
+}
 [role='alert'] {
   color: #b11638;
   font-weight: 600;

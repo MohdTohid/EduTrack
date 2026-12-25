@@ -19,14 +19,24 @@ import {
   verify,
 } from '@/server/security'
 import type { User } from '@/lib/models'
+import { accountIssue, type AccountField } from '@/lib/account'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 type Context = { params: Promise<{ path: string[] }> }
-const email = z.string().trim().email().max(254).toLowerCase()
-const password = z.string().min(10, 'Use at least 10 characters.').max(128)
-const login = z.object({ email, password: z.string().min(1).max(128) }).strict()
-const register = login.extend({ name: clean(90), password })
+function accountField(field: AccountField) {
+  return z.string({ error: accountIssue(field, '') }).superRefine((value, ctx) => {
+    const message = accountIssue(field, value)
+    if (message) ctx.addIssue({ code: 'custom', message })
+  })
+}
+const login = z
+  .object({
+    email: accountField('email').trim().toLowerCase(),
+    password: accountField('password'),
+  })
+  .strict()
+const register = login.extend({ name: accountField('name').trim() })
 const response = (body: unknown, status = 200) =>
   NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
 
@@ -55,23 +65,21 @@ async function run(req: NextRequest, path: string[]) {
     op = method + ' ' + route
   checkOrigin(req)
   const body = method === 'GET' ? {} : await read(req)
-  if (process.env.CAMPUS_STORE_ORIGIN || process.env.CAMPUS_STORE_TOKEN) {
-    const account =
-      op === 'POST auth/register'
-        ? register.parse(body)
-        : op === 'POST auth/login'
-          ? login.parse(body)
-          : undefined
-    return hosted(req, path, body, account)
-  }
+  const data =
+    op === 'POST auth/register'
+      ? register.parse(body)
+      : op === 'POST auth/login'
+        ? login.parse(body)
+        : undefined
+  if (process.env.CAMPUS_STORE_ORIGIN || process.env.CAMPUS_STORE_TOKEN)
+    return hosted(req, path, body, data)
   const db = await database(),
     q = db.query
   if (op === 'GET health') {
     await q('SELECT 1')
     return response({ ok: true })
   }
-  if (op === 'POST auth/register' || op === 'POST auth/login') {
-    const data = (op === 'POST auth/register' ? register : login).parse(body)
+  if (data) {
     await throttle(q, req, route, data.email)
     const hash = 'name' in data ? await passwordHash(data.password) : null
     let accountId: string | undefined
@@ -228,7 +236,16 @@ async function handler(req: NextRequest, ctx: Context) {
       )
     if (e instanceof Problem) return response({ error: e.message }, e.status)
     const code = (e as { code?: string }).code
-    if (code === '23505') return response({ error: 'This email, code or time is already in use.' }, 409)
+    if (code === '23505')
+      return response(
+        {
+          error:
+            path.join('/') === 'auth/register'
+              ? 'This email is already in use.'
+              : 'This code or time is already in use.',
+        },
+        409,
+      )
     if (code === '23503' || code === '23001')
       return response({ error: 'Check linked records and remove dependencies before deleting.' }, 409)
     if (['23514', '22P02', '22003', '22007'].includes(code || ''))

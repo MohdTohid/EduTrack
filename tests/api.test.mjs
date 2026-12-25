@@ -30,7 +30,7 @@ test('EduTrack production REST API', async (t) => {
   const owner = client(),
     member = client(),
     anon = client()
-  const creds = { email: 'student@example.test', password }
+  const creds = { email: 'student+lab@bennett.edu.in', password }
   let uid, room, bld, area, entry, notice
   await t.test('public directory, filters and private endpoint protection', async () => {
     const v = await anon('campus')
@@ -48,10 +48,54 @@ test('EduTrack production REST API', async (t) => {
     await anon('auth/register', 403, 'POST', {}, 'https://example.invalid')
     await anon('auth/register', 400, 'POST', { name: 'Test', ...creds, role: 'admin' })
   })
+  await t.test('both account endpoints reject malformed addresses and invalid passwords', async () => {
+    for (const endpoint of ['auth/register', 'auth/login']) {
+      const data = endpoint === 'auth/register' ? { name: 'Student', ...creds } : creds
+      for (const email of [
+        '',
+        '   ',
+        null,
+        55,
+        'user',
+        '@gmail.com',
+        'sam@gmail',
+        'sam@@gmail.com',
+        'user@.com',
+        'sam..lee@gmail.com',
+        'u ser@bennett.edu.in',
+        'sam@gmail.c',
+        'sam@bennett..edu.in',
+        'sam@-gmail.com',
+        'sam@gmail-.com',
+        'sam@bennett.edu.in.',
+        'user@gmail.123',
+        's'.repeat(65) + '@gmail.com',
+        'sam@' + 'b'.repeat(64) + '.edu.in',
+      ]) {
+        const result = await anon(endpoint, 400, 'POST', { ...data, email })
+        assert.match(result.error, /email/i)
+      }
+      for (const invalid of ['', null, 1234567890, ' '.repeat(12), 'a'.repeat(9), 'a'.repeat(129)]) {
+        const result = await anon(endpoint, 400, 'POST', { ...data, password: invalid })
+        assert.match(result.error, /password/i)
+      }
+    }
+    for (const name of ['', '   ', '123!!', 'a'.repeat(91)]) {
+      const result = await anon('auth/register', 400, 'POST', { ...creds, name })
+      assert.match(result.error, /name/i)
+    }
+    await anon('profile', 401)
+  })
   await t.test('student registration, sessions, profile and privilege boundaries', async () => {
-    await member('auth/register', 201, 'POST', { name: 'Student test', ...creds })
+    await member('auth/register', 201, 'POST', {
+      name: '  Student test  ',
+      email: '  Student+Lab@BENNETT.EDU.IN ',
+      password,
+    })
     await anon('auth/register', 409, 'POST', { name: 'Student test', ...creds })
     const user = await member('profile')
+    assert.equal(user.email, creds.email)
+    assert.equal(user.name, 'Student test')
     uid = user.id
     assert.equal(user.role, 'student')
     await member('profile', 400, 'PATCH', { name: 'New', department: 'Test', role: 'admin' })
@@ -148,7 +192,7 @@ test('EduTrack production REST API', async (t) => {
   await t.test('role change revokes sessions, faculty restrictions, suspension and logout', async () => {
     await owner('admin/users/' + uid, 200, 'PATCH', { role: 'faculty', active: true })
     await member('profile', 401)
-    await member('auth/login', 401, 'POST', { ...creds, password: 'wrong' })
+    await member('auth/login', 401, 'POST', { ...creds, password: 'wrong-password' })
     await member('auth/login', 200, 'POST', creds)
     assert.equal((await member('campus')).announcements.length, 0)
     await member('admin', 403)
@@ -167,6 +211,26 @@ test('EduTrack production REST API', async (t) => {
       ['users', uid],
     ])
       await owner('admin/' + table + '/' + id, 200, 'DELETE')
+  })
+  await t.test('Gmail and other domains, password bounds and exact whitespace', async () => {
+    const fresh = client()
+    for (const [email, length] of [
+      ['student.test@gmail.com', 10],
+      ['sam@example.test', 128],
+    ]) {
+      const pass = ' ' + 'a'.repeat(length - 2) + ' '
+      const data = { email, password: pass }
+      await fresh('auth/register', 201, 'POST', { ...data, name: 'विद्यार्थी' })
+      assert.equal((await fresh('profile')).role, 'student')
+      await fresh('auth/logout', 200, 'POST')
+      const wrong = await fresh('auth/login', 401, 'POST', { email, password: randomUUID() })
+      const unknown = await fresh('auth/login', 401, 'POST', { email: 'missing@example.test', password })
+      assert.equal(wrong.error, unknown.error)
+      await fresh('profile', 401)
+      await fresh('auth/login', 200, 'POST', { ...data, email: email.toUpperCase() })
+      await fresh('admin', 403)
+      await fresh('auth/logout', 200, 'POST')
+    }
   })
   await t.test('rate limiting', async () => {
     const fresh = client()

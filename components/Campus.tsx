@@ -3,7 +3,8 @@ import { useCallback, useState, useEffect, useRef } from 'react'
 import dynamic from 'next/dynamic'
 import { ArrowRight, Bell, Bookmark, Menu, UserRound, ShieldCheck, X, WifiOff, Info } from 'lucide-react'
 import { Home } from './Home'
-import { Timetable, Directory, Parking, AccountForm, Profile } from './Personal'
+import { Timetable, Directory, Parking, Profile } from './Personal'
+import { AccountForm } from './AccountForm'
 import { Detail, Announcements, Empty, Modal } from './Common'
 import { api, Actions, Mutate, readable } from '@/lib/client'
 import { Snapshot, Place, planURL, labURL } from '@/lib/models'
@@ -270,6 +271,7 @@ export default function Campus() {
             </div>
           ) : (
             <AccountForm
+              key={dialog}
               signUp={dialog === 'register'}
               toggle={() => show(dialog === 'login' ? 'register' : 'login')}
               mutate={mutate}

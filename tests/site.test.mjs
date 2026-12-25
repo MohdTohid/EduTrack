@@ -174,7 +174,7 @@ test('Sites build, migrations and role-scoped campus operations', async (t) => {
     const routes = mod.GET ? mod : mod.default
     const pass = randomUUID()
     const credentials = { email: 'admin@example.test', password: pass }
-    t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const transport = t.mock.method(globalThis, 'fetch', async (url, init) => {
       assert.equal(url, target)
       assert.equal(init.body.includes(pass), false)
       assert.equal(init.headers.cookie, undefined)
@@ -211,6 +211,12 @@ test('Sites build, migrations and role-scoped campus operations', async (t) => {
     assert.equal((await request('campus')).user, null)
     assert.equal((await request('places?q=B-LA-104'))[0].building_id, 'b')
     await request('auth/register', 403, 'POST', { ...credentials, name: 'Test' }, 'https://other.test')
+    const before = transport.mock.callCount()
+    await request('auth/register', 400, 'POST', { ...credentials, name: '   ' })
+    await request('auth/register', 400, 'POST', { ...credentials, name: 'Test', email: 'test@gmail' })
+    await request('auth/login', 400, 'POST', { ...credentials, email: 'test@bennett..edu.in' })
+    await request('auth/login', 400, 'POST', { ...credentials, password: ' '.repeat(10) })
+    assert.equal(transport.mock.callCount(), before)
     await request('auth/register', 201, 'POST', { ...credentials, name: 'Test' })
     const user = await request('profile')
     assert.equal(user.role, 'student')
@@ -223,7 +229,7 @@ test('Sites build, migrations and role-scoped campus operations', async (t) => {
     await request('auth/logout', 200, 'POST')
     cookie = first
     await request('profile', 401)
-    await request('auth/login', 401, 'POST', { ...credentials, password: 'incorrect' })
+    await request('auth/login', 401, 'POST', { ...credentials, password: 'incorrect-password' })
     await request('auth/login', 200, 'POST', credentials)
     assert.notEqual(cookie, first)
     assert.deepEqual((await request('campus')).saved, ['a'])

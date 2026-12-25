@@ -18,6 +18,12 @@ EduTrack Worker on Sites ──► Cloudflare D1
 
 The Next.js [route handler](../app/api/%5B...path%5D/route.ts) checks the request origin and parses the body. [server/hosted.ts](../server/hosted.ts) handles email sign-in and sends requests to a fixed Worker endpoint. The [Worker](../hosting/worker.mjs) checks the server credential, resolves the profile and enforces permissions. [Validation rules](../server/validation.ts) are shared across database implementations.
 
+## Student sign-in
+
+The [account form](../components/AccountForm.tsx) and the Next.js API share the [same input checks](../lib/account.ts). A new account needs a name with at least one letter, a complete email address and a password of 10–128 characters. Passwords keep their original spacing, but spaces alone are invalid.
+
+Addresses are trimmed and lowercased. Gmail, `@bennett.edu.in` and other email providers work. The form flags common spelling mistakes and asks before changing a domain. These checks do not verify ownership of an inbox or university enrolment.
+
 ## Accounts in the live database
 
 | D1 table | What it stores |
@@ -66,7 +72,7 @@ Prefix every path with `/api/`. Mutation requests use JSON and must include the 
 | GET campus | Public | Places and public notices. Adds profile, personal classes, saved IDs and role notices for a signed-in account |
 | GET places | Public | Optional q, kind, category, building_id, floor, page and limit. Defaults to 50, maximum 200 per page |
 | POST auth/register | Public | name, email, password (10–128 characters). Creates a student and session |
-| POST auth/login | Public | email and password |
+| POST auth/login | Public | email and password (10–128 characters) |
 | POST auth/logout | Any | Revokes session and clears cookie |
 | GET profile | Signed in | Current profile |
 | PATCH profile | Signed in | name and department |

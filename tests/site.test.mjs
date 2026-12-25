@@ -10,6 +10,7 @@ function localDatabase() {
   const sql = new DatabaseSync(':memory:')
   sql.exec('PRAGMA foreign_keys=ON;')
   sql.exec(readFileSync('drizzle/0000_edutrack.sql', 'utf8'))
+  sql.exec(readFileSync('drizzle/0001_email_sessions.sql', 'utf8'))
   return {
     prepare(query) {
       const stmt = sql.prepare(query)
@@ -158,5 +159,80 @@ test('Sites build, migrations and role-scoped campus operations', async (t) => {
     await owner('admin/users/' + uid, 200, 'PATCH', { role: 'faculty', active: false })
     await member('profile', 401)
     assert.ok((await owner('admin')).activity.length >= 8)
+  })
+  await t.test('Render transport and account isolation', async (t) => {
+    const web = 'https://web.example'
+    const key = randomUUID() + randomUUID()
+    env.STORE_TOKEN_DIGEST = createHash('sha256').update(key).digest('hex')
+    const target = origin + '/edutrack-store'
+    assert.equal((await worker.fetch(new Request(target, { method: 'POST' }), env)).status, 403)
+    process.env.CAMPUS_STORE_ORIGIN = origin
+    process.env.CAMPUS_STORE_TOKEN = key
+    process.env.APP_ORIGIN = web
+    const { NextRequest } = await import('next/server.js')
+    const mod = await import('../app/api/[...path]/route.ts')
+    const routes = mod.GET ? mod : mod.default
+    const pass = randomUUID()
+    const credentials = { email: 'admin@example.test', password: pass }
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      assert.equal(url, target)
+      assert.equal(init.body.includes(pass), false)
+      assert.equal(init.headers.cookie, undefined)
+      return worker.fetch(new Request(url, init), env)
+    })
+    let cookie = ''
+    async function request(route, status = 200, method = 'GET', data = {}, source = web) {
+      const headers = {
+        cookie,
+        origin: source,
+        'content-type': 'application/json',
+        'oai-authenticated-user-id': 'admin',
+      }
+      const req = new NextRequest(web + '/api/' + route, {
+        method,
+        headers,
+        body: method === 'GET' ? undefined : JSON.stringify(data),
+      })
+      const res = await routes[method](req, {
+        params: Promise.resolve({ path: route.split('?')[0].split('/') }),
+      })
+      const json = await res.json()
+      assert.equal(res.status, status, route + ' ' + (json.error || ''))
+      assert.ok(!JSON.stringify(json).includes('password_hash'))
+      if (res.headers.has('set-cookie')) {
+        const value = res.headers.get('set-cookie')
+        assert.match(value, /^__Host-edutrack=/)
+        assert.match(value, /HttpOnly/)
+        assert.match(value, /Secure/)
+        cookie = value.split(';')[0]
+      }
+      return json
+    }
+    assert.equal((await request('campus')).user, null)
+    assert.equal((await request('places?q=B-LA-104'))[0].building_id, 'b')
+    await request('auth/register', 403, 'POST', { ...credentials, name: 'Test' }, 'https://other.test')
+    await request('auth/register', 201, 'POST', { ...credentials, name: 'Test' })
+    const user = await request('profile')
+    assert.equal(user.role, 'student')
+    assert.notEqual(user.id, (await owner('profile')).id)
+    await request('admin', 403)
+    await request('saved/a', 200, 'PUT')
+    assert.deepEqual((await request('campus')).saved, ['a'])
+    assert.deepEqual((await owner('campus')).saved, [])
+    const first = cookie
+    await request('auth/logout', 200, 'POST')
+    cookie = first
+    await request('profile', 401)
+    await request('auth/login', 401, 'POST', { ...credentials, password: 'incorrect' })
+    await request('auth/login', 200, 'POST', credentials)
+    assert.notEqual(cookie, first)
+    assert.deepEqual((await request('campus')).saved, ['a'])
+    await owner('admin/users/' + user.id, 200, 'PATCH', { active: true, role: 'faculty' })
+    await request('profile', 401)
+    await request('auth/login', 200, 'POST', credentials)
+    assert.equal((await request('profile')).role, 'faculty')
+    await owner('admin/users/' + user.id, 200, 'DELETE')
+    await request('profile', 401)
+    await request('auth/login', 401, 'POST', credentials)
   })
 })

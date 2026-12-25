@@ -24,6 +24,8 @@ export async function instance() {
           ...process.env,
           NODE_ENV: 'production',
           DATABASE_URL: '',
+          CAMPUS_STORE_ORIGIN: '',
+          CAMPUS_STORE_TOKEN: '',
           APP_ORIGIN: '',
           DATA_DIR: dir,
           SEED_CAMPUS: 'true',

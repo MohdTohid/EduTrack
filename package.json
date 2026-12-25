@@ -14,7 +14,7 @@
     "test:ui": "node tests/browser.mjs",
     "db:migrate": "tsx scripts/migrate.ts",
     "build:site": "node --import tsx hosting/build.mjs",
-    "test:site": "node --test tests/site.test.mjs"
+    "test:site": "node --import tsx --test tests/site.test.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "latest",

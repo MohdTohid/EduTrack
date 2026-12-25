@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { emailAction, emailUser } from './email.mjs'
 import { clean, models, paging } from '../server/validation'
 const assets = EDU_ASSETS
 const places = EDU_CAMPUS
@@ -157,12 +158,36 @@ async function manage(db, user, table, key, method, body) {
   const log = db
     .prepare('INSERT INTO activity(actor_id,action,created_at) SELECT ?,?,? WHERE changes()>0')
     .bind(user.id, method + ' · ' + table + ' · ' + id, date)
-  const [result] = await db.batch([mutation, ...extra, log])
+  if (table === 'users' && method === 'PATCH') {
+    extra.push(db.prepare('DELETE FROM email_sessions WHERE user_id=? AND changes()>0').bind(id))
+  }
+  const [result] = await db.batch([mutation, log, ...extra])
   if (!result.meta.changes)
     return fail(409, 'Check the record, permissions, linked places and schedule conflicts.')
   return reply({ id }, key ? 200 : 201)
 }
-async function handle(req, env, url) {
+async function storeRequest(req, env, url) {
+  const key = req.headers.get('x-edutrack-token')
+  if (
+    req.method !== 'POST' ||
+    !key ||
+    !env.STORE_TOKEN_DIGEST ||
+    (await digest(key)) !== env.STORE_TOKEN_DIGEST
+  )
+    return fail(403, 'Access denied.')
+  const msg = await req.json()
+  if (msg.action !== 'request') return emailAction(env.DB, msg, digest, reply, fail)
+  const { method, path, query, body, previous } = msg
+  const target = new URL('/api/' + path.map(encodeURIComponent).join('/'), url.origin)
+  target.search = query
+  const request = new Request(target, {
+    method,
+    headers: { origin: target.origin, 'content-type': 'application/json' },
+    body: method === 'GET' ? undefined : JSON.stringify(body),
+  })
+  return handle(request, env, target, previous)
+}
+async function handle(req, env, url, emailSession) {
   const db = env.DB
   const method = req.method
   const path = url.pathname.slice(5).split('/').map(decodeURIComponent)
@@ -210,7 +235,7 @@ async function handle(req, env, url) {
       .all()
     return reply(rows.results)
   }
-  const user = await identity(req, db)
+  const user = emailSession ? await emailUser(db, emailSession, exposed) : await identity(req, db)
   if (op === 'GET campus') {
     const [directory, notices, saved, timetable, admins] = await db.batch([
       db.prepare('SELECT * FROM places ORDER BY artwork ASC NULLS LAST,name,code'),
@@ -296,27 +321,25 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url)
     try {
+      if (url.pathname === '/edutrack-store') return await storeRequest(req, env, url)
       if (url.pathname.startsWith('/api/')) return await handle(req, env, url)
       const path = url.pathname === '/' ? '/index.html' : url.pathname
       if (!Object.hasOwn(assets, path)) return fail(404, 'Not found.')
       const [type, data] = assets[path]
-      return new Response(
-        req.method === 'HEAD' ? null : decodeAsset(data),
-        {
-          headers: {
-            'Content-Type':
-              type +
-              (type.startsWith('text/') || type === 'application/javascript' ? '; charset=utf-8' : ''),
-            'Cache-Control':
-              path === '/index.html' || path === '/sw.js' ? 'no-cache' : 'public,max-age=3600',
-            'X-Content-Type-Options': 'nosniff',
-            'Referrer-Policy': 'strict-origin-when-cross-origin',
-            'Content-Security-Policy':
-              "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
-            'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
-          },
+      return new Response(req.method === 'HEAD' ? null : decodeAsset(data), {
+        headers: {
+          'Content-Type':
+            type +
+            (type.startsWith('text/') || type === 'application/javascript' ? '; charset=utf-8' : ''),
+          'Cache-Control':
+            path === '/index.html' || path === '/sw.js' ? 'no-cache' : 'public,max-age=3600',
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'strict-origin-when-cross-origin',
+          'Content-Security-Policy':
+            "default-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'",
+          'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
         },
-      )
+      })
     } catch (e) {
       if (e instanceof z.ZodError) return fail(400, e.issues[0].message)
       if (e instanceof URIError) return fail(400, 'Invalid URL.')

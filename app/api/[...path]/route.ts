@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { timingSafeEqual } from 'node:crypto'
 import { database } from '@/server/database'
+import { hosted } from '@/server/hosted'
 import { adminRead, classes, clean, manage, paging } from '@/server/admin'
 import {
   current,
@@ -54,6 +55,15 @@ async function run(req: NextRequest, path: string[]) {
     op = method + ' ' + route
   checkOrigin(req)
   const body = method === 'GET' ? {} : await read(req)
+  if (process.env.CAMPUS_STORE_ORIGIN || process.env.CAMPUS_STORE_TOKEN) {
+    const account =
+      op === 'POST auth/register'
+        ? register.parse(body)
+        : op === 'POST auth/login'
+          ? login.parse(body)
+          : undefined
+    return hosted(req, path, body, account)
+  }
   const db = await database(),
     q = db.query
   if (op === 'GET health') {
